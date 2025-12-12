@@ -1,30 +1,117 @@
 <!DOCTYPE html>
 <html>
 <head>
-    <title>Smart Agriculture Pump Control</title>
+  <meta charset="utf-8" />
+  <title>Smart Agri Pump Control</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <style>
+    body{font-family:Arial;text-align:center;padding:30px}
+    h1{margin-bottom:0}
+    p{color:#333}
+    .data-row{display:inline-block;margin:12px 8px;padding:10px 18px;border-radius:6px;background:#f5f5f5;min-width:120px}
+    .button{padding:14px 22px;margin:8px;border:none;border-radius:6px;color:#fff;font-weight:600;cursor:pointer}
+    .btn-on{background:#1b8e2b}
+    .btn-off{background:#d32f2f}
+    .btn-auto{background:#1768d7}
+    #status{margin-top:18px;font-weight:bold}
+  </style>
 </head>
-<body style="font-family: Arial; text-align:center;">
-    <h1>Smart Agri Pump Control</h1>
-    <p>Click buttons to send remote commands.</p>
+<body>
+  <h1>Smart Agri Pump Control</h1>
+  <p>Live sensor values from ThingSpeak (auto-refresh every 20s)</p>
 
-    <button onclick="sendCommand(1)" style="padding:15px; background:green; color:white;">Pump ON</button>
-    <button onclick="sendCommand(0)" style="padding:15px; background:red; color:white;">Pump OFF</button>
-    <button onclick="sendCommand(2)" style="padding:15px; background:blue; color:white;">AUTO Mode</button>
+  <div style="margin-top:18px">
+    <div class="data-row">
+      <div>Temperature</div>
+      <div id="temp">-- °C</div>
+    </div>
+    <div class="data-row">
+      <div>Humidity</div>
+      <div id="hum">-- %</div>
+    </div>
+    <div class="data-row">
+      <div>Soil</div>
+      <div id="soil">-- %</div>
+    </div>
+    <div class="data-row">
+      <div>Pump</div>
+      <div id="pump">--</div>
+    </div>
+  </div>
 
-    <h3 id="status">Status: Ready</h3>
+  <div style="margin-top:20px">
+    <button class="button btn-on" onclick="sendCommand(1)">Pump ON</button>
+    <button class="button btn-off" onclick="sendCommand(0)">Pump OFF</button>
+    <button class="button btn-auto" onclick="sendCommand(2)">AUTO Mode</button>
+  </div>
+
+  <div id="status">Status: Idle</div>
 
 <script>
-    function sendCommand(cmd) {
-        fetch("https://api.thingspeak.com/update?api_key=HGM7MBSYJF4AR6YN&field5=" + cmd)
-        .then(response => response.text())
-        .then(result => {
-            document.getElementById("status").innerText = "Command Sent: " + cmd;
-        })
-        .catch(err => {
-            document.getElementById("status").innerText = "Error sending command!";
-        });
-    }
-</script>
+/* ---- CONFIG: REPLACE THESE VALUES ---- */
+const CHANNEL_ID   = "3197343";                       // <-- put your ThingSpeak channel ID
+const READ_API_KEY = "JWRWIZB68IO7U3JK";              // <-- your read API key or "" if public
+const WRITE_API_KEY= "HGM7MBSYJF4AR6YN";              // <-- your write API key (keep secret)
+/* -------------------------------------- */
 
+const updateInterval = 20000; // 20s (ThingSpeak free limit)
+
+/* read latest entries: field1=temp, field2=hum, field3=soil, field4=pump, field5=remote command */
+async function fetchLatest() {
+  try {
+    const url = `https://api.thingspeak.com/channels/${CHANNEL_ID}/feeds/last.json${READ_API_KEY ? '?api_key=' + READ_API_KEY : ''}`;
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const data = await res.json();
+
+    // Update values
+    document.getElementById('temp').innerText = (data.field1 !== null ? Number(data.field1).toFixed(1) + ' °C' : '-- °C');
+    document.getElementById('hum').innerText  = (data.field2 !== null ? Number(data.field2).toFixed(1) + ' %' : '-- %');
+    document.getElementById('soil').innerText = (data.field3 !== null ? Math.round(Number(data.field3)) + ' %' : '-- %');
+
+    // Pump state field4 (0 or 1) or display OFF/ON
+    let pumpVal = data.field4;
+    let pumpText = (pumpVal === null) ? '--' : (Number(pumpVal) ? 'ON' : 'OFF');
+    document.getElementById('pump').innerText = pumpText;
+
+    document.getElementById('status').innerText = "Last updated: " + new Date().toLocaleTimeString();
+  } catch (err) {
+    document.getElementById('status').innerText = "Error reading ThingSpeak: " + err.message;
+    console.error(err);
+  }
+}
+
+/* Send remote command to ThingSpeak: field5 = 0/1/2 */
+async function sendCommand(cmd) {
+  if (!WRITE_API_KEY || WRITE_API_KEY.length < 1) {
+    alert("Write API key missing. Cannot send command.");
+    return;
+  }
+
+  document.getElementById('status').innerText = "Sending command ...";
+
+  // ThingSpeak accepts update via GET: /update?api_key=WRITE&field5=value
+  const url = `https://api.thingspeak.com/update?api_key=${WRITE_API_KEY}&field5=${cmd}`;
+
+  try {
+    const res = await fetch(url);
+    const text = await res.text(); // returns entry id or '0' on failure
+    if (res.ok && text && text.trim() !== '0') {
+      document.getElementById('status').innerText = "Command sent: " + cmd + " (entry " + text.trim() + ")";
+      // optionally read latest to reflect new state
+      setTimeout(fetchLatest, 1000);
+    } else {
+      document.getElementById('status').innerText = "Failed to send command (ThingSpeak response: " + text + ")";
+    }
+  } catch (err) {
+    document.getElementById('status').innerText = "Error sending command: " + err.message;
+    console.error(err);
+  }
+}
+
+/* Auto-refresh loop */
+fetchLatest();
+setInterval(fetchLatest, updateInterval);
+</script>
 </body>
 </html>
