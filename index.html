@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Smart Agriculture Pump Control</title>
+</head>
+<body style="font-family: Arial; text-align:center;">
+    <h1>Smart Agri Pump Control</h1>
+    <p>Click buttons to send remote commands.</p>
+
+    <button onclick="sendCommand(1)" style="padding:15px; background:green; color:white;">Pump ON</button>
+    <button onclick="sendCommand(0)" style="padding:15px; background:red; color:white;">Pump OFF</button>
+    <button onclick="sendCommand(2)" style="padding:15px; background:blue; color:white;">AUTO Mode</button>
+
+    <h3 id="status">Status: Ready</h3>
+
+<script>
+    function sendCommand(cmd) {
+        fetch("https://api.thingspeak.com/update?api_key=HGM7MBSYJF4AR6YN&field5=" + cmd)
+        .then(response => response.text())
+        .then(result => {
+            document.getElementById("status").innerText = "Command Sent: " + cmd;
+        })
+        .catch(err => {
+            document.getElementById("status").innerText = "Error sending command!";
+        });
+    }
+</script>
+
+</body>
+</html>
